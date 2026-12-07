@@ -245,6 +245,9 @@
     <a href="#how-to-select-a-priority-and-threshold">How to select a priority and threshold</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-preview-routes-and-send-a-test-alert">How to preview routes and send a test alert</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#how-to-send-priority-alerts-by-email">How to send priority alerts by email</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -312,6 +315,27 @@ individual backends:</p>
 sample. If Slack is updating the P1 failure message, that message can still
 reflect recovery. To receive the separate P4 success notification in Slack,
 raise its threshold to at least 4. See the <a class="reference internal" href="API.html#backends"><span class="std std-ref">backend reference</span></a>.</p>
+</section>
+<section id="how-to-preview-routes-and-send-a-test-alert">
+<h2>How to preview routes and send a test alert<a class="headerlink" href="#how-to-preview-routes-and-send-a-test-alert" title="Link to this heading">¶</a></h2>
+<p>Install <code class="docutils literal notranslate"><span class="pre">airflow-priority[viewer]</span></code> and the backend extras in the Airflow 2
+webserver or Airflow 3 API server. Give that server the same priority
+configuration as the components that handle DAG-run events.</p>
+<p>Open <strong>Browse → Priority Alerts</strong>, choose a tagged DAG from the suggestions,
+and select <strong>Failure</strong> or <strong>Success</strong>. The table shows the priorities, destinations, and thresholds
+from the server’s configuration. It flags conflicting tags and indicates when
+recovery requires an earlier failure in the listener’s context.</p>
+<p>To enable test sends for selected destinations, add the backend names to
+<code class="docutils literal notranslate"><span class="pre">airflow.cfg</span></code> and restart the server:</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="k">[priority]</span>
+<span class="na">test_alert_backends</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">email, slack</span>
+</pre></div>
+</div>
+<p>Sign in with task-instance edit access for the DAG. Select <strong>Test alert</strong> on a notification route and confirm the send. The message uses the
+configured recipient and includes <code class="docutils literal notranslate"><span class="pre">[TEST]</span></code> in its DAG name. Test sends
+use a fresh context and appear in Airflow’s audit log as
+<code class="docutils literal notranslate"><span class="pre">priority_test_alert</span></code>. Track or close test tickets in the receiving
+provider.</p>
 </section>
 <section id="how-to-send-priority-alerts-by-email">
 <h2>How to send priority alerts by email<a class="headerlink" href="#how-to-send-priority-alerts-by-email" title="Link to this heading">¶</a></h2>
@@ -499,6 +523,9 @@ Use a test DAG and destination when manually changing state. See the
     </svg><ul class="fd-toc-list">
   <li class="fd-toc-item" data-depth="1">
     <a href="#how-to-select-a-priority-and-threshold">How to select a priority and threshold</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-preview-routes-and-send-a-test-alert">How to preview routes and send a test alert</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#how-to-send-priority-alerts-by-email">How to send priority alerts by email</a>

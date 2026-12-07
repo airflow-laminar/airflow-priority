@@ -16,6 +16,7 @@
       ~Tracker.__init__
       ~Tracker.failed
       ~Tracker.register
+      ~Tracker.routes
       ~Tracker.running
       ~Tracker.success
    

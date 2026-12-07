@@ -13,6 +13,8 @@
       get_priorities
       get_run_details
       has_priority_tag
+      priorities_for_tags
+      priority_tags
       should_send_message
    
    .. rubric:: Exceptions
