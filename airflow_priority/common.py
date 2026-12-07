@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from functools import lru_cache
 from html import escape
@@ -132,23 +132,28 @@ def get_config_option(section, key="", required=True, default=None):
     return config_option
 
 
-def _priority_tags(dag_run: "DagRun"):
-    dag = dag_run.dag
-    tags = dag.tags if dag is not None else None
-    for tag in tags or ():
+def priority_tags(tags: Iterable[str]):
+    for tag in tags:
         name = tag.upper()
         if name in PriorityTags:
             yield name, PriorityTags[name]
 
 
 def has_priority_tag(dag_run: "DagRun") -> tuple[str, int | None]:
-    return cast(str, dag_run.dag_id), next((priority for _, priority in _priority_tags(dag_run)), None)
+    dag = dag_run.dag
+    tags = (dag.tags or ()) if dag is not None else ()
+    return cast(str, dag_run.dag_id), next((priority for _, priority in priority_tags(tags)), None)
 
 
 def get_priorities(dag_run: "DagRun") -> dict[Literal["failed", "success"], int]:
     """Return the first configured priority for each outcome."""
+    dag = dag_run.dag
+    return priorities_for_tags((dag.tags or ()) if dag is not None else ())
+
+
+def priorities_for_tags(tags: Iterable[str]) -> dict[Literal["failed", "success"], int]:
     priorities: dict[Literal["failed", "success"], int] = {}
-    for name, priority in _priority_tags(dag_run):
+    for name, priority in priority_tags(tags):
         priorities.setdefault("success" if name.endswith("S") else "failed", priority)
     return priorities
 

@@ -1,6 +1,6 @@
 from importlib import import_module
 from logging import getLogger
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
 if TYPE_CHECKING:
     from airflow.models.dagrun import DagRun
@@ -17,6 +17,17 @@ from .common import (
 )
 
 _log = getLogger(__name__)
+
+
+class PriorityRoute(NamedTuple):
+    backend: str
+    priority: int
+    threshold: int
+    emit_success: bool | None
+
+    @property
+    def eligible(self) -> bool:
+        return self.priority <= self.threshold
 
 
 class Tracker:
@@ -59,27 +70,35 @@ class Tracker:
         # set threshold if available
         self.thresholds[backend] = int(get_config_option(backend, "threshold", default=get_config_option("threshold", default=5)))
 
-    def _dispatch(self, dag_run: "DagRun", tag: DagStatus):
-        priorities = get_priorities(dag_run)
+    def routes(self, priorities: dict[Literal["failed", "success"], int], tag: DagStatus):
         failure = priorities.get("failed")
         success = priorities.get("success")
-        if failure is None and (success is None or tag != "success"):
+        for backend in self.backends:
+            threshold = self.thresholds.get(backend, 5)
+            if failure is not None:
+                emit_success = False if success is not None and tag == "success" else None
+                yield PriorityRoute(backend, failure, threshold, emit_success)
+            if success is not None and tag == "success":
+                yield PriorityRoute(backend, success, threshold, True)
+
+    def _dispatch(self, dag_run: "DagRun", tag: DagStatus):
+        routes = [route for route in self.routes(get_priorities(dag_run), tag) if route.eligible]
+        if not routes:
             return
 
         dag_id = cast(str, dag_run.dag_id)
         run_details = get_run_details(dag_run)
-        for backend, sender in self.backends.items():
-            threshold = self.thresholds.get(backend, 5)
-            if failure is not None and failure <= threshold:
-                context = self.dagruns.setdefault((backend, cast(int, dag_run.id)), {})
-                context["run"] = run_details.copy()
-                if success is not None and tag == "success":
-                    context["emit_success"] = False
-                else:
-                    context.pop("emit_success", None)
-                self._send(backend, sender, dag_id, failure, tag, context)
-            if success is not None and success <= threshold and tag == "success":
-                self._send(backend, sender, dag_id, success, tag, {"run": run_details.copy(), "emit_success": True})
+        for route in routes:
+            if route.emit_success is True:
+                context: BackendContext = {}
+            else:
+                context = self.dagruns.setdefault((route.backend, cast(int, dag_run.id)), {})
+            context["run"] = run_details.copy()
+            if route.emit_success is None:
+                context.pop("emit_success", None)
+            else:
+                context["emit_success"] = route.emit_success
+            self._send(route.backend, self.backends[route.backend], dag_id, route.priority, tag, context)
 
     def _send(self, backend: str, sender: SendMetricFunction, dag_id: str, priority: int, tag: DagStatus, context: BackendContext):
         _log.info(f"DAG {tag.capitalize()}: {dag_id} / P{priority}")
