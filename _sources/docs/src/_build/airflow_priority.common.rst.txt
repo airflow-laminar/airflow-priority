@@ -10,8 +10,10 @@
    
       format_message
       get_config_option
+      get_priorities
       get_run_details
       has_priority_tag
+      should_send_message
    
    .. rubric:: Exceptions
 

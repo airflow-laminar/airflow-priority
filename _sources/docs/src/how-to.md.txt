@@ -10,7 +10,8 @@ For a first Slack alert, use the [tutorial](tutorial.md).
 
 ## How to select a priority and threshold
 
-Add one priority tag to the DAG. `P1` is highest urgency and `P5` is lowest:
+Use a failure tag and a success tag when the outcomes have different
+priorities. This DAG raises a P1 failure alert and a P4 success alert.
 
 ```python
 from datetime import datetime, timezone
@@ -22,9 +23,12 @@ dag = DAG(
     schedule="@daily",
     start_date=datetime(2025, 1, 1, tzinfo=timezone.utc),
     catchup=False,
-    tags=["P2"],
+    tags=["P1F", "P4S"],
 )
 ```
+
+In airflow-config YAML, set `tags: [P1F, P4S]` on the DAG. Use just `P4S`
+to send a success alert only. `P1` and `P1F` both enable the P1 failure lifecycle.
 
 Install the integration extras required by configured backends in the Airflow
 environment. Set a global threshold in `airflow.cfg`, then override it for
@@ -32,7 +36,7 @@ individual backends:
 
 ```ini
 [priority]
-threshold = 3
+threshold = 4
 
 [priority.slack]
 token = YOUR_BOT_TOKEN
@@ -41,12 +45,13 @@ threshold = 2
 
 [priority.datadog]
 api_key = YOUR_API_KEY
-threshold = 3
+threshold = 4
 ```
 
-This routes P1/P2 events to both backends and P3 events only to Datadog.
-A threshold filters only its own backend. Choose destinations in the
-[backend reference](API.md#backends).
+Both backends receive the P1 failure. Datadog also receives the P4 success
+sample. If Slack is updating the P1 failure message, that message can still
+reflect recovery. To receive the separate P4 success notification in Slack,
+raise its threshold to at least 4. See the [backend reference](API.md#backends).
 
 ## How to send priority alerts by email
 
@@ -60,8 +65,10 @@ threshold = 2
 send_success = true
 ```
 
-This sends failures and successes for P1 and P2 DAGs. Leave `send_success` unset
-to send only failures. Set `send_running = true` to include running events.
+This sends failures and successes for DAGs with a P1 or P2 failure tag.
+Set `send_running = true` to include running events. To send success at a
+separate priority, add a success tag and make sure it meets the email
+threshold. An explicit success tag enables its email without `send_success`.
 
 For `airflow-config`, use the email configuration model:
 
@@ -207,7 +214,7 @@ Check these conditions in order:
 
 1. Confirm the installed backend extra and `AirflowPriorityPlugin` in `airflow plugins`.
 1. Inspect startup logs for backend registration and missing required options.
-1. Confirm one recognized priority tag and an inclusive backend threshold.
+1. Confirm a recognized tag for the outcome and an inclusive backend threshold.
 1. Confirm the DAG run reached `failed`; a failed task alone may not establish that state.
 1. Inspect the Airflow process handling the event for `Failed to send` exceptions.
 1. Check the destination's credentials, routing key or channel, and permissions.

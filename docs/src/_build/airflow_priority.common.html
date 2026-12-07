@@ -207,7 +207,7 @@
   </li>
   <li class="fd-tree-item">
     <a class="fd-link" href="../pagerduty.html">
-      <span class="fd-link-text">How to create PagerDuty incidents for failed DAGs</span>
+      <span class="fd-link-text">How to create PagerDuty incidents for DAG outcomes</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -271,10 +271,16 @@
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_config_option</span></code>(section[, key, required, ...])</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_run_details</span></code>(dag_run)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_priorities</span></code>(dag_run)</p></td>
+<td><p>Return the first configured priority for each outcome.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_run_details</span></code>(dag_run)</p></td>
 <td><p>Return run identifiers, logical date, and the Airflow 2/3 UI URL.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_priority_tag</span></code>(dag_run)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_priority_tag</span></code>(dag_run)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">should_send_message</span></code>(tag, context, *[, ...])</p></td>
 <td><p></p></td>
 </tr>
 </tbody>

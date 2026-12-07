@@ -207,7 +207,7 @@
   </li>
   <li class="fd-tree-item">
     <a class="fd-link" href="pagerduty.html">
-      <span class="fd-link-text">How to create PagerDuty incidents for failed DAGs</span>
+      <span class="fd-link-text">How to create PagerDuty incidents for DAG outcomes</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -275,7 +275,8 @@
 For a first Slack alert, use the <a class="reference internal" href="tutorial.html"><span class="std std-doc">tutorial</span></a>.</p>
 <section id="how-to-select-a-priority-and-threshold">
 <h2>How to select a priority and threshold<a class="headerlink" href="#how-to-select-a-priority-and-threshold" title="Link to this heading">¶</a></h2>
-<p>Add one priority tag to the DAG. <code class="docutils literal notranslate"><span class="pre">P1</span></code> is highest urgency and <code class="docutils literal notranslate"><span class="pre">P5</span></code> is lowest:</p>
+<p>Use a failure tag and a success tag when the outcomes have different
+priorities. This DAG raises a P1 failure alert and a P4 success alert.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">airflow</span><span class="w"> </span><span class="kn">import</span> <span class="n">DAG</span>
@@ -285,15 +286,17 @@ For a first Slack alert, use the <a class="reference internal" href="tutorial.ht
     <span class="n">schedule</span><span class="o">=</span><span class="s2">"@daily"</span><span class="p">,</span>
     <span class="n">start_date</span><span class="o">=</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">),</span>
     <span class="n">catchup</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-    <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"P2"</span><span class="p">],</span>
+    <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"P1F"</span><span class="p">,</span> <span class="s2">"P4S"</span><span class="p">],</span>
 <span class="p">)</span>
 </pre></div>
 </div>
+<p>In airflow-config YAML, set <code class="docutils literal notranslate"><span class="pre">tags:</span> <span class="pre">[P1F,</span> <span class="pre">P4S]</span></code> on the DAG. Use just <code class="docutils literal notranslate"><span class="pre">P4S</span></code>
+to send a success alert only. <code class="docutils literal notranslate"><span class="pre">P1</span></code> and <code class="docutils literal notranslate"><span class="pre">P1F</span></code> both enable the P1 failure lifecycle.</p>
 <p>Install the integration extras required by configured backends in the Airflow
 environment. Set a global threshold in <code class="docutils literal notranslate"><span class="pre">airflow.cfg</span></code>, then override it for
 individual backends:</p>
 <div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="k">[priority]</span>
-<span class="na">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">3</span>
+<span class="na">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">4</span>
 
 <span class="k">[priority.slack]</span>
 <span class="na">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">YOUR_BOT_TOKEN</span>
@@ -302,12 +305,13 @@ individual backends:</p>
 
 <span class="k">[priority.datadog]</span>
 <span class="na">api_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">YOUR_API_KEY</span>
-<span class="na">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">3</span>
+<span class="na">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">4</span>
 </pre></div>
 </div>
-<p>This routes P1/P2 events to both backends and P3 events only to Datadog.
-A threshold filters only its own backend. Choose destinations in the
-<a class="reference internal" href="API.html#backends"><span class="std std-ref">backend reference</span></a>.</p>
+<p>Both backends receive the P1 failure. Datadog also receives the P4 success
+sample. If Slack is updating the P1 failure message, that message can still
+reflect recovery. To receive the separate P4 success notification in Slack,
+raise its threshold to at least 4. See the <a class="reference internal" href="API.html#backends"><span class="std std-ref">backend reference</span></a>.</p>
 </section>
 <section id="how-to-send-priority-alerts-by-email">
 <h2>How to send priority alerts by email<a class="headerlink" href="#how-to-send-priority-alerts-by-email" title="Link to this heading">¶</a></h2>
@@ -319,8 +323,10 @@ email notifications. Add recipients and a threshold in <code class="docutils lit
 <span class="na">send_success</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">true</span>
 </pre></div>
 </div>
-<p>This sends failures and successes for P1 and P2 DAGs. Leave <code class="docutils literal notranslate"><span class="pre">send_success</span></code> unset
-to send only failures. Set <code class="docutils literal notranslate"><span class="pre">send_running</span> <span class="pre">=</span> <span class="pre">true</span></code> to include running events.</p>
+<p>This sends failures and successes for DAGs with a P1 or P2 failure tag.
+Set <code class="docutils literal notranslate"><span class="pre">send_running</span> <span class="pre">=</span> <span class="pre">true</span></code> to include running events. To send success at a
+separate priority, add a success tag and make sure it meets the email
+threshold. An explicit success tag enables its email without <code class="docutils literal notranslate"><span class="pre">send_success</span></code>.</p>
 <p>For <code class="docutils literal notranslate"><span class="pre">airflow-config</span></code>, use the email configuration model:</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># @package _global_</span>
 <span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">airflow_config.Configuration</span>
@@ -444,7 +450,7 @@ run. Existing priority tags, thresholds, and destination settings still apply.</
 <ol class="arabic simple">
 <li><p>Confirm the installed backend extra and <code class="docutils literal notranslate"><span class="pre">AirflowPriorityPlugin</span></code> in <code class="docutils literal notranslate"><span class="pre">airflow</span> <span class="pre">plugins</span></code>.</p></li>
 <li><p>Inspect startup logs for backend registration and missing required options.</p></li>
-<li><p>Confirm one recognized priority tag and an inclusive backend threshold.</p></li>
+<li><p>Confirm a recognized tag for the outcome and an inclusive backend threshold.</p></li>
 <li><p>Confirm the DAG run reached <code class="docutils literal notranslate"><span class="pre">failed</span></code>; a failed task alone may not establish that state.</p></li>
 <li><p>Inspect the Airflow process handling the event for <code class="docutils literal notranslate"><span class="pre">Failed</span> <span class="pre">to</span> <span class="pre">send</span></code> exceptions.</p></li>
 <li><p>Check the destination’s credentials, routing key or channel, and permissions.</p></li>

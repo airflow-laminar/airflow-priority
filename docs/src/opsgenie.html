@@ -207,7 +207,7 @@
   </li>
   <li class="fd-tree-item">
     <a class="fd-link" href="pagerduty.html">
-      <span class="fd-link-text">How to create PagerDuty incidents for failed DAGs</span>
+      <span class="fd-link-text">How to create PagerDuty incidents for DAG outcomes</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -269,7 +269,10 @@ integration:</p>
 <p>Restart Airflow components and trigger a failing P1/P2 test DAG. Confirm the
 created alert contains its DAG ID and priority. Sender logs report failed
 create, acknowledge, close, or request-status operations.</p>
-<p>Same-run running and success events can acknowledge and close the stored alert
+<p>Add <code class="docutils literal notranslate"><span class="pre">P2S</span></code> to open a separate P2 incident on success. Use <code class="docutils literal notranslate"><span class="pre">P1F</span></code> with
+<code class="docutils literal notranslate"><span class="pre">P2S</span></code> to pair a P1 failure incident with a P2 success incident. Both
+priorities must meet this backend’s threshold.</p>
+<p>Same-run running and success events can acknowledge and close the stored failure alert
 when its context remains in that process. See the
 <a class="reference internal" href="API.html#incident-backends"><span class="std std-ref">incident reference</span></a> for update semantics and
 <a class="reference internal" href="how-to.html#how-to-troubleshoot-missing-alerts"><span class="std std-ref">troubleshooting</span></a> for missing delivery.</p>

@@ -207,7 +207,7 @@
   </li>
   <li class="fd-tree-item">
     <a class="fd-link" href="pagerduty.html">
-      <span class="fd-link-text">How to create PagerDuty incidents for failed DAGs</span>
+      <span class="fd-link-text">How to create PagerDuty incidents for DAG outcomes</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -281,31 +281,44 @@ lookup, and default metric/source constants. Listener and tracker APIs live in
 <h2>Priorities and state events<a class="headerlink" href="#priorities-and-state-events" title="Link to this heading">¶</a></h2>
 <table class="docutils align-default">
 <thead>
-<tr class="row-odd"><th class="head"><p>Tag</p></th>
-<th class="head"><p>Priority</p></th>
+<tr class="row-odd"><th class="head"><p>Priority</p></th>
+<th class="head"><p>Failure tag and alias</p></th>
+<th class="head"><p>Success tag</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>P1</p></td>
-<td><p>1</p></td>
+<tr class="row-even"><td><p>1 (highest)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P1F</span></code>, <code class="docutils literal notranslate"><span class="pre">P1</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P1S</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>P2</p></td>
-<td><p>2</p></td>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P2F</span></code>, <code class="docutils literal notranslate"><span class="pre">P2</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P2S</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>P3</p></td>
-<td><p>3</p></td>
+<tr class="row-even"><td><p>3</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P3F</span></code>, <code class="docutils literal notranslate"><span class="pre">P3</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P3S</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>P4</p></td>
-<td><p>4</p></td>
+<tr class="row-odd"><td><p>4</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P4F</span></code>, <code class="docutils literal notranslate"><span class="pre">P4</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P4S</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>P5</p></td>
-<td><p>5</p></td>
+<tr class="row-even"><td><p>5 (lowest)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P5F</span></code>, <code class="docutils literal notranslate"><span class="pre">P5</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">P5S</span></code></p></td>
 </tr>
 </tbody>
 </table>
-<p><code class="docutils literal notranslate"><span class="pre">has_priority_tag(dag_run)</span></code> returns <code class="docutils literal notranslate"><span class="pre">(dag_id,</span> <span class="pre">priority)</span></code>; priority is <code class="docutils literal notranslate"><span class="pre">None</span></code>
-when no recognized tag is present. Matching is case-insensitive. The first
-recognized tag in the DAG’s tag iteration order is selected.</p>
+<p>Tag matching is case-insensitive. <code class="docutils literal notranslate"><span class="pre">get_priorities(dag_run)</span></code> returns the first
+recognized priority per outcome in the DAG’s tag iteration order, keyed by
+<code class="docutils literal notranslate"><span class="pre">failed</span></code> and <code class="docutils literal notranslate"><span class="pre">success</span></code>. <code class="docutils literal notranslate"><span class="pre">has_priority_tag(dag_run)</span></code> returns the DAG ID and
+the first recognized priority, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for the priority if no tag matches.</p>
+<p>A failure tag uses the legacy lifecycle for running, failure, and recovery.
+A success tag emits a standalone notification or positive gauge sample on
+success. When both are present, the success priority replaces the standalone
+success notification or positive success sample at the failure priority.
+Recovery updates and metric adjustments still use the failure priority. Each
+priority must meet the backend’s threshold for its own delivery.</p>
 <p><code class="docutils literal notranslate"><span class="pre">DagStatus</span></code> contains <code class="docutils literal notranslate"><span class="pre">running</span></code>, <code class="docutils literal notranslate"><span class="pre">success</span></code>, and <code class="docutils literal notranslate"><span class="pre">failed</span></code>. The plugin’s corresponding
 DagRun listener functions forward those events to the singleton tracker.
 <code class="docutils literal notranslate"><span class="pre">AirflowPriorityPlugin.listeners</span></code> registers the listener module through the
@@ -440,12 +453,14 @@ a durable global count. The state suffix is <code class="docutils literal notran
 <p>Email uses Airflow’s configured email backend, SMTP settings, and email connection.
 <code class="docutils literal notranslate"><span class="pre">EmailConfiguration.to</span></code> accepts a recipient string or list; INI values use Airflow’s
 comma- or semicolon-separated recipient syntax. <code class="docutils literal notranslate"><span class="pre">send_running</span></code> and <code class="docutils literal notranslate"><span class="pre">send_success</span></code>
-default to false. Failures always send; running and success events send when enabled.
+default to false. Failures always send. For a failure-tagged DAG, those flags
+enable running messages and standalone recovery messages. A success tag
+enables the success message at its own priority.
 Each email contains the DAG ID, priority, and state. HTML content escapes the DAG ID.</p>
 <p>Slack, Discord, and Symphony expose <code class="docutils literal notranslate"><span class="pre">send_running</span></code>, <code class="docutils literal notranslate"><span class="pre">send_success</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">update_message</span></code>, all defaulting to false. Only failures create notifications
-by default. Enabling an update uses failure context previously observed for
-the same DagRun in the same process.</p>
+<code class="docutils literal notranslate"><span class="pre">update_message</span></code>, all defaulting to false. A success tag enables its success
+notification independently of <code class="docutils literal notranslate"><span class="pre">send_success</span></code>. Enabling an update uses
+failure context previously observed for the same DagRun in the same process.</p>
 <p>Slack and Discord colors default to <code class="docutils literal notranslate"><span class="pre">#ffff00</span></code> for running, <code class="docutils literal notranslate"><span class="pre">#ff0000</span></code> for
 failed, and <code class="docutils literal notranslate"><span class="pre">#00ff00</span></code> for success. Slack configuration also accepts the
 INI-only <code class="docutils literal notranslate"><span class="pre">nossl</span></code> flag, default false, which disables TLS certificate
@@ -461,17 +476,19 @@ pattern with <code class="docutils literal notranslate"><span class="pre">room_n
 </section>
 <section id="incident-backends">
 <h3>Incident backends<a class="headerlink" href="#incident-backends" title="Link to this heading">¶</a></h3>
-<p>PagerDuty creates a failed-event trigger with its <code class="docutils literal notranslate"><span class="pre">routing_key</span></code> and records
-the returned deduplication key. Severity maps P1 through P5 to <code class="docutils literal notranslate"><span class="pre">critical</span></code>,
+<p>PagerDuty triggers incidents for failures and explicitly tagged successes
+using its <code class="docutils literal notranslate"><span class="pre">routing_key</span></code>. It stores the deduplication key for a failure. Severity maps P1 through P5 to <code class="docutils literal notranslate"><span class="pre">critical</span></code>,
 <code class="docutils literal notranslate"><span class="pre">error</span></code>, <code class="docutils literal notranslate"><span class="pre">warning</span></code>, <code class="docutils literal notranslate"><span class="pre">info</span></code>, and <code class="docutils literal notranslate"><span class="pre">info</span></code>. <code class="docutils literal notranslate"><span class="pre">source</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">airflow.priority</span></code>;
 the sender appends <code class="docutils literal notranslate"><span class="pre">.p&lt;priority&gt;.&lt;state&gt;</span></code>.</p>
-<p>Opsgenie creates an alert with its <code class="docutils literal notranslate"><span class="pre">api_key</span></code> and records the alert ID. <code class="docutils literal notranslate"><span class="pre">entity</span></code>
+<p>Opsgenie creates alerts for failures and explicitly tagged successes using
+its <code class="docutils literal notranslate"><span class="pre">api_key</span></code>. It stores the alert ID for a failure. <code class="docutils literal notranslate"><span class="pre">entity</span></code>
 defaults to <code class="docutils literal notranslate"><span class="pre">airflow.priority</span></code>, followed by <code class="docutils literal notranslate"><span class="pre">.p&lt;priority&gt;.&lt;state&gt;</span></code>.
 Both source/entity values can contain <code class="docutils literal notranslate"><span class="pre">{priority}</span></code> and <code class="docutils literal notranslate"><span class="pre">{tag}</span></code> substitutions.</p>
 <p>Both backends’ <code class="docutils literal notranslate"><span class="pre">update</span></code> flags default to true. A subsequent running event can
 acknowledge the stored incident; success can resolve or close it. This requires
 the same DagRun and process context. Independent DAG runs do not share incident
-IDs or deduplication keys.</p>
+IDs or deduplication keys. A success incident is independent of failure
+recovery. Handle its closure in PagerDuty or Opsgenie.</p>
 </section>
 </section>
 <section id="tracker">
@@ -485,7 +502,10 @@ priority events to each eligible backend. Sender exceptions are logged and do
 not stop later backends. There is no tracker-managed delivery queue or retry.</p>
 <p><code class="docutils literal notranslate"><span class="pre">backends</span></code> maps backend names to senders, <code class="docutils literal notranslate"><span class="pre">thresholds</span></code> maps names to integer
 limits, and <code class="docutils literal notranslate"><span class="pre">dagruns</span></code> maps <code class="docutils literal notranslate"><span class="pre">(backend,</span> <span class="pre">DagRun.id)</span></code> to backend context dictionaries.
-The dictionaries are process-local and not persisted. Most senders clear the
+The dictionaries are process-local. Standalone success events get a fresh
+context. At success, <code class="docutils literal notranslate"><span class="pre">context[&quot;emit_success&quot;]</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code> for a success-tag
+delivery and <code class="docutils literal notranslate"><span class="pre">False</span></code> for the failure-priority recovery delivery when both tags
+are present. Without that key, senders use their legacy behavior. Most senders clear the
 context dictionary after success; tracker entries themselves remain in memory.</p>
 <p>Before each delivery, <code class="docutils literal notranslate"><span class="pre">context[&quot;run&quot;]</span></code> contains a fresh mapping with <code class="docutils literal notranslate"><span class="pre">dag_id</span></code> and,
 when available, <code class="docutils literal notranslate"><span class="pre">run_id</span></code>, ISO-formatted <code class="docutils literal notranslate"><span class="pre">logical_date</span></code>, and <code class="docutils literal notranslate"><span class="pre">url</span></code>. Notification
