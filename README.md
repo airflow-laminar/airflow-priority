@@ -7,9 +7,10 @@ Route tagged Airflow DAG-run events to alerting and metric backends.
 [![License](https://img.shields.io/github/license/airflow-laminar/airflow-priority)](https://github.com/airflow-laminar/airflow-priority)
 [![PyPI](https://img.shields.io/pypi/v/airflow-priority.svg)](https://pypi.python.org/pypi/airflow-priority)
 
-Tag a DAG with P1 through P5 and configure the destinations that should receive
-its state changes. Backends apply independent thresholds. The plugin observes
-DAG-run running, success, and failure events through Airflow listeners.
+Tag a DAG with `P1F` through `P5F` for failure alerts and `P1S` through `P5S`
+for success alerts. For example, `P1F` and `P4S` send failure at P1 and success
+at P4. `P1` through `P5` are aliases for the failure tags. Each backend
+applies its own threshold to both priorities.
 
 ## Documentation
 

@@ -44,7 +44,8 @@ def get_gauges():
 def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendContext) -> None:
     gauges = get_gauges()
 
-    gauges[(tag, priority)].set(1)
+    if tag != "success" or context.get("emit_success", True):
+        gauges[(tag, priority)].set(1)
 
     if tag == "success":
         if "running" in context:

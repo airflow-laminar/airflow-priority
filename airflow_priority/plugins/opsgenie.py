@@ -57,7 +57,7 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
         priority=f"P{priority}",
     )
 
-    if tag == "failed":
+    if tag == "failed" or (tag == "success" and context.get("emit_success")):
         create_response = alert_api.create_alert(create_alert_payload=alert)
         if not isinstance(create_response, SuccessResponse):
             raise RuntimeError(f"Failed to create alert: {create_response}")

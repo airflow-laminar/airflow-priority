@@ -38,3 +38,20 @@ def test_logfire_sequence(airflow_config, dag_run):
         assert mock_gauges.return_value[("running", 1)].set.call_count == 4
         assert mock_gauges.return_value[("failed", 1)].set.call_count == 2
         assert mock_gauges.return_value[("success", 1)].set.call_count == 1
+
+
+def test_logfire_uses_success_priority(airflow_config, dag_run):
+    from unittest.mock import call
+
+    dag_run.dag.tags = ["P1F", "P4S"]
+    with patch("airflow_priority.plugins.logfire.get_gauges") as get_gauges:
+        gauges = {(state, priority): MagicMock() for state, priority in [("failed", 1), ("success", 1), ("success", 4)]}
+        get_gauges.return_value = gauges
+        tracker = Tracker()
+        tracker.register("logfire", [])
+        tracker.failed(dag_run)
+        tracker.success(dag_run)
+
+    assert gauges["failed", 1].set.call_args_list == [call(1), call(-1)]
+    gauges["success", 1].set.assert_not_called()
+    gauges["success", 4].set.assert_called_once_with(1)

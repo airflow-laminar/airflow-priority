@@ -4,7 +4,7 @@ from ssl import CERT_NONE, create_default_context
 
 from slack_sdk import WebClient
 
-from ..common import BackendContext, DagStatus, format_message, get_config_option
+from ..common import BackendContext, DagStatus, format_message, get_config_option, should_send_message
 
 __all__ = ("send_metric",)
 
@@ -61,7 +61,7 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
 
     client = get_client()
 
-    if tag == "failed" or (tag == "running" and send_running) or (tag == "success" and send_success):
+    if should_send_message(tag, context, send_running=send_running, send_success=send_success):
         # Send a message to the corresponding channel
         channel = get_channel_id(tag, priority)
         context[tag] = client.chat_postMessage(

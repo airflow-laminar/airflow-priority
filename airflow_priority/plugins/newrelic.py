@@ -24,7 +24,9 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
         "dag": dag_id,
         **tags,
     }
-    metrics = [GaugeMetric(f"{metric}.p{priority}.{tag}", 1, tags=tags)]
+    metrics = []
+    if tag != "success" or context.get("emit_success", True):
+        metrics.append(GaugeMetric(f"{metric}.p{priority}.{tag}", 1, tags=tags))
 
     if tag == "success":
         if "running" in context:
@@ -62,4 +64,5 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
             metrics.append(GaugeMetric(f"{metric}.p{priority}.failed", -1, tags=tags))
             context.pop("failed", None)
         context["running"] = True
-    get_client().send_batch(metrics)
+    if metrics:
+        get_client().send_batch(metrics)

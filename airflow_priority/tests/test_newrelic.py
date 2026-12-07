@@ -48,3 +48,18 @@ def test_newrelic_sequence(airflow_config, dag_run):
         assert mock_client.send_batch.call_args_list[1][0][0][0].name == "custom.metric.p1.failed"
         assert mock_client.send_batch.call_args_list[2][0][0][0].name == "custom.metric.p1.running"
         assert mock_client.send_batch.call_args_list[3][0][0][0].name == "custom.metric.p1.success"
+
+
+def test_newrelic_uses_success_priority_and_adjusts_running_metric(airflow_config, dag_run):
+    dag_run.dag.tags = ["P1F", "P4S"]
+    with patch("airflow_priority.plugins.newrelic.get_client") as get_client:
+        tracker = Tracker()
+        tracker.register("newrelic", [])
+        tracker.running(dag_run)
+        tracker.success(dag_run)
+
+    assert [sample.name for delivery in get_client.return_value.send_batch.call_args_list for sample in delivery.args[0]] == [
+        "custom.metric.p1.running",
+        "custom.metric.p1.running",
+        "custom.metric.p4.success",
+    ]

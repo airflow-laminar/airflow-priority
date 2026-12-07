@@ -21,6 +21,7 @@ __all__ = (
     "SendMetricFunction",
     "format_message",
     "get_config_option",
+    "get_priorities",
     "get_run_details",
     "has_priority_tag",
 )
@@ -32,15 +33,7 @@ DagContextIdentifier = tuple[str, int]  # (backend, dag_instance_id)
 BackendContext = dict[str, Any]
 SendMetricFunction = Callable[[str, int, DagStatus, BackendContext], None]
 
-PriorityTags = MappingProxyType(
-    {
-        "P1": 1,
-        "P2": 2,
-        "P3": 3,
-        "P4": 4,
-        "P5": 5,
-    }
-)
+PriorityTags = MappingProxyType({f"P{priority}{suffix}": priority for priority in range(1, 6) for suffix in ("", "F", "S")})
 
 
 class AirflowPriorityConfigurationOptionNotFound(RuntimeError): ...
@@ -139,13 +132,28 @@ def get_config_option(section, key="", required=True, default=None):
     return config_option
 
 
-def has_priority_tag(dag_run: "DagRun") -> tuple[str, int | None]:
+def _priority_tags(dag_run: "DagRun"):
     dag = dag_run.dag
-    dag_id = cast(str, dag_run.dag_id)
-    tags = dag.tags if dag is not None else []
-    if tags:
-        for tag in tags:
-            priority = PriorityTags.get(tag.upper())
-            if priority:
-                return dag_id, priority
-    return dag_id, None
+    tags = dag.tags if dag is not None else None
+    for tag in tags or ():
+        name = tag.upper()
+        if name in PriorityTags:
+            yield name, PriorityTags[name]
+
+
+def has_priority_tag(dag_run: "DagRun") -> tuple[str, int | None]:
+    return cast(str, dag_run.dag_id), next((priority for _, priority in _priority_tags(dag_run)), None)
+
+
+def get_priorities(dag_run: "DagRun") -> dict[Literal["failed", "success"], int]:
+    """Return the first configured priority for each outcome."""
+    priorities: dict[Literal["failed", "success"], int] = {}
+    for name, priority in _priority_tags(dag_run):
+        priorities.setdefault("success" if name.endswith("S") else "failed", priority)
+    return priorities
+
+
+def should_send_message(tag: DagStatus, context: BackendContext, *, send_running: bool = False, send_success: bool = False) -> bool:
+    if tag == "success":
+        return context.get("emit_success", send_success)
+    return tag == "failed" or send_running
