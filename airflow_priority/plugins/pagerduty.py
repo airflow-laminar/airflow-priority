@@ -37,7 +37,7 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
     elif "{priority}" in source:
         source = source.format(priority=priority)
 
-    if tag == "failed":
+    if tag == "failed" or (tag == "success" and context.get("emit_success")):
         create_dedup_key = client.trigger(
             summary=summary,
             source=source,

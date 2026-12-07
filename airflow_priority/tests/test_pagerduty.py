@@ -56,3 +56,27 @@ def test_pagerduty_client_uses_routing_key():
         client.assert_called_once_with(routing_key="routing")
     finally:
         get_client.cache_clear()
+
+
+def test_pagerduty_creates_separate_success_incident_and_resolves_failure(airflow_config, dag_run):
+    from unittest.mock import call
+
+    dag_run.dag.tags = ["P1F", "P4S"]
+    with patch("airflow_priority.plugins.pagerduty.get_client") as get_client:
+        client = get_client.return_value
+        client.trigger.side_effect = ["failure-key", "success-key"]
+        tracker = Tracker()
+        tracker.register("pagerduty", [])
+
+        tracker.failed(dag_run)
+        tracker.running(dag_run)
+        tracker.success(dag_run)
+
+        assert [entry[0] for entry in client.method_calls] == ["trigger", "acknowledge", "resolve", "trigger"]
+        failure, success = client.trigger.call_args_list
+        assert failure.kwargs["severity"] == "critical"
+        assert 'A P1 DAG "UNIT TEST" has been marked "failed"' == failure.kwargs["summary"]
+        assert success.kwargs["severity"] == "info"
+        assert 'A P4 DAG "UNIT TEST" has been marked "success"' == success.kwargs["summary"]
+        assert call.acknowledge("failure-key") in client.method_calls
+        assert call.resolve("failure-key") in client.method_calls

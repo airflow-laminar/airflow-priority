@@ -48,7 +48,7 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
         "Value": int(priority),
         "Unit": "Count",
     }
-    metrics = [base_metric.copy()]
+    metrics = [base_metric.copy()] if tag != "success" or context.get("emit_success", True) else []
 
     if tag == "success":
         if "running" in context:
@@ -99,4 +99,5 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
             context.pop("failed", None)
         context["running"] = True
 
-    client.put_metric_data(Namespace=namespace, MetricData=metrics)
+    if metrics:
+        client.put_metric_data(Namespace=namespace, MetricData=metrics)

@@ -5,7 +5,7 @@ from threading import Thread
 
 from discord import Client, Color, Embed, Intents, Message, TextChannel
 
-from ..common import BackendContext, DagStatus, format_message, get_config_option
+from ..common import BackendContext, DagStatus, format_message, get_config_option, should_send_message
 
 __all__ = ("send_metric",)
 
@@ -80,7 +80,7 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
     client_out_queue = client.outqueue
     client_in_queue = client.inqueue
 
-    if tag == "failed" or (tag == "running" and send_running) or (tag == "success" and send_success):
+    if should_send_message(tag, context, send_running=send_running, send_success=send_success):
         # Send a message to the corresponding channel
         client_out_queue.put(
             (

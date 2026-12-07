@@ -32,25 +32,27 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
 
     with ApiClient(get_configuration()) as api_client:
         api_instance = MetricsApi(api_client)
-        metrics = [
-            MetricSeries(
-                metric=f"{metric}.p{priority}.{tag}",
-                type=MetricIntakeType.GAUGE,
-                points=[
-                    MetricPoint(
-                        timestamp=int(datetime.now(UTC).timestamp()),
-                        value=1,
-                    ),
-                ],
-                resources=[
-                    MetricResource(
-                        name=dag_id,
-                        type="dag",
-                    ),
-                ],
-                tags=tags,
+        metrics = []
+        if tag != "success" or context.get("emit_success", True):
+            metrics.append(
+                MetricSeries(
+                    metric=f"{metric}.p{priority}.{tag}",
+                    type=MetricIntakeType.GAUGE,
+                    points=[
+                        MetricPoint(
+                            timestamp=int(datetime.now(UTC).timestamp()),
+                            value=1,
+                        ),
+                    ],
+                    resources=[
+                        MetricResource(
+                            name=dag_id,
+                            type="dag",
+                        ),
+                    ],
+                    tags=tags,
+                )
             )
-        ]
 
         if tag == "success":
             if "running" in context:
@@ -191,5 +193,6 @@ def send_metric(dag_id: str, priority: int, tag: DagStatus, context: BackendCont
                 context.pop("failed", None)
             context["running"] = True
 
-        resp = api_instance.submit_metrics(body=MetricPayload(series=metrics))
-        assert resp["errors"] == []
+        if metrics:
+            resp = api_instance.submit_metrics(body=MetricPayload(series=metrics))
+            assert resp["errors"] == []

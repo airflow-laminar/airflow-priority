@@ -90,3 +90,20 @@ def test_email_yaml_configuration_registers_backend(airflow_config):
         assert send.call_args.kwargs["to"] == ["ops@example.com", "backup@example.com"]
     finally:
         get_config_option.cache_clear()
+
+
+def test_email_success_tag_overrides_send_success(airflow_config, dag_run):
+    from airflow_priority.tracker import Tracker
+
+    dag_run.dag.tags = ["P1F", "P4S"]
+
+    def config(section, key, **kwargs):
+        return "ops@example.com" if key == "to" else kwargs.get("default")
+
+    with patch("airflow_priority.plugins.email.get_config_option", side_effect=config), patch("airflow_priority.plugins.email.send_email") as send:
+        tracker = Tracker()
+        tracker.register("email", [])
+        tracker.success(dag_run)
+
+    send.assert_called_once()
+    assert send.call_args.kwargs["subject"] == '[Airflow P4] DAG "UNIT TEST" success'

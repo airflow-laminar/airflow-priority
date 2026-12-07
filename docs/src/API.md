@@ -11,17 +11,25 @@ lookup, and default metric/source constants. Listener and tracker APIs live in
 
 ## Priorities and state events
 
-| Tag | Priority |
-| --- | -------- |
-| P1  | 1        |
-| P2  | 2        |
-| P3  | 3        |
-| P4  | 4        |
-| P5  | 5        |
+| Priority    | Failure tag and alias | Success tag |
+| ----------- | --------------------- | ----------- |
+| 1 (highest) | `P1F`, `P1`           | `P1S`       |
+| 2           | `P2F`, `P2`           | `P2S`       |
+| 3           | `P3F`, `P3`           | `P3S`       |
+| 4           | `P4F`, `P4`           | `P4S`       |
+| 5 (lowest)  | `P5F`, `P5`           | `P5S`       |
 
-`has_priority_tag(dag_run)` returns `(dag_id, priority)`; priority is `None`
-when no recognized tag is present. Matching is case-insensitive. The first
-recognized tag in the DAG's tag iteration order is selected.
+Tag matching is case-insensitive. `get_priorities(dag_run)` returns the first
+recognized priority per outcome in the DAG's tag iteration order, keyed by
+`failed` and `success`. `has_priority_tag(dag_run)` returns the DAG ID and
+the first recognized priority, or `None` for the priority if no tag matches.
+
+A failure tag uses the legacy lifecycle for running, failure, and recovery.
+A success tag emits a standalone notification or positive gauge sample on
+success. When both are present, the success priority replaces the standalone
+success notification or positive success sample at the failure priority.
+Recovery updates and metric adjustments still use the failure priority. Each
+priority must meet the backend's threshold for its own delivery.
 
 `DagStatus` contains `running`, `success`, and `failed`. The plugin's corresponding
 DagRun listener functions forward those events to the singleton tracker.
@@ -93,13 +101,15 @@ a durable global count. The state suffix is `success`, not `succeeded`.
 Email uses Airflow's configured email backend, SMTP settings, and email connection.
 `EmailConfiguration.to` accepts a recipient string or list; INI values use Airflow's
 comma- or semicolon-separated recipient syntax. `send_running` and `send_success`
-default to false. Failures always send; running and success events send when enabled.
+default to false. Failures always send. For a failure-tagged DAG, those flags
+enable running messages and standalone recovery messages. A success tag
+enables the success message at its own priority.
 Each email contains the DAG ID, priority, and state. HTML content escapes the DAG ID.
 
 Slack, Discord, and Symphony expose `send_running`, `send_success`, and
-`update_message`, all defaulting to false. Only failures create notifications
-by default. Enabling an update uses failure context previously observed for
-the same DagRun in the same process.
+`update_message`, all defaulting to false. A success tag enables its success
+notification independently of `send_success`. Enabling an update uses
+failure context previously observed for the same DagRun in the same process.
 
 Slack and Discord colors default to `#ffff00` for running, `#ff0000` for
 failed, and `#00ff00` for success. Slack configuration also accepts the
@@ -118,19 +128,21 @@ Symphony's `message_create_url` replaces `SID` with the selected room ID.
 
 ### Incident backends
 
-PagerDuty creates a failed-event trigger with its `routing_key` and records
-the returned deduplication key. Severity maps P1 through P5 to `critical`,
+PagerDuty triggers incidents for failures and explicitly tagged successes
+using its `routing_key`. It stores the deduplication key for a failure. Severity maps P1 through P5 to `critical`,
 `error`, `warning`, `info`, and `info`. `source` defaults to `airflow.priority`;
 the sender appends `.p<priority>.<state>`.
 
-Opsgenie creates an alert with its `api_key` and records the alert ID. `entity`
+Opsgenie creates alerts for failures and explicitly tagged successes using
+its `api_key`. It stores the alert ID for a failure. `entity`
 defaults to `airflow.priority`, followed by `.p<priority>.<state>`.
 Both source/entity values can contain `{priority}` and `{tag}` substitutions.
 
 Both backends' `update` flags default to true. A subsequent running event can
 acknowledge the stored incident; success can resolve or close it. This requires
 the same DagRun and process context. Independent DAG runs do not share incident
-IDs or deduplication keys.
+IDs or deduplication keys. A success incident is independent of failure
+recovery. Handle its closure in PagerDuty or Opsgenie.
 
 ## Tracker
 
@@ -145,7 +157,10 @@ not stop later backends. There is no tracker-managed delivery queue or retry.
 
 `backends` maps backend names to senders, `thresholds` maps names to integer
 limits, and `dagruns` maps `(backend, DagRun.id)` to backend context dictionaries.
-The dictionaries are process-local and not persisted. Most senders clear the
+The dictionaries are process-local. Standalone success events get a fresh
+context. At success, `context["emit_success"]` is `True` for a success-tag
+delivery and `False` for the failure-priority recovery delivery when both tags
+are present. Without that key, senders use their legacy behavior. Most senders clear the
 context dictionary after success; tracker entries themselves remain in memory.
 
 Before each delivery, `context["run"]` contains a fresh mapping with `dag_id` and,

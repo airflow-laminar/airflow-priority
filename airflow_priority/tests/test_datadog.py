@@ -87,3 +87,21 @@ def test_datadog_alt(airflow_config_alt, dag_run_p3):
         tracker.success(dag_run_p3)
 
         assert mock_metrics_api.return_value.submit_metrics.call_count == 0
+
+
+def test_datadog_uses_success_priority_and_adjusts_failure_metric(airflow_config, dag_run):
+    dag_run.dag.tags = ["P1F", "P4S"]
+    with patch("airflow_priority.plugins.datadog.ApiClient"), patch("airflow_priority.plugins.datadog.MetricsApi") as metrics_api:
+        submit = metrics_api.return_value.submit_metrics
+        submit.return_value = {"errors": []}
+        tracker = Tracker()
+        tracker.register("datadog", [])
+        tracker.thresholds["datadog"] = 5
+        tracker.failed(dag_run)
+        tracker.success(dag_run)
+
+    assert [(sample.metric, sample.points[0].value) for delivery in submit.call_args_list for sample in delivery.kwargs["body"].series] == [
+        ("custom.metric.p1.failed", 1),
+        ("custom.metric.p1.failed", -1),
+        ("custom.metric.p4.success", 1),
+    ]
