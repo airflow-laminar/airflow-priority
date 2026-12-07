@@ -53,6 +53,31 @@ sample. If Slack is updating the P1 failure message, that message can still
 reflect recovery. To receive the separate P4 success notification in Slack,
 raise its threshold to at least 4. See the [backend reference](API.md#backends).
 
+## How to preview routes and send a test alert
+
+Install `airflow-priority[viewer]` and the backend extras in the Airflow 2
+webserver or Airflow 3 API server. Give that server the same priority
+configuration as the components that handle DAG-run events.
+
+Open **Browse → Priority Alerts**, choose a tagged DAG from the suggestions,
+and select **Failure** or **Success**. The table shows the priorities, destinations, and thresholds
+from the server's configuration. It flags conflicting tags and indicates when
+recovery requires an earlier failure in the listener's context.
+
+To enable test sends for selected destinations, add the backend names to
+`airflow.cfg` and restart the server:
+
+```ini
+[priority]
+test_alert_backends = email, slack
+```
+
+Sign in with task-instance edit access for the DAG. Select **Test alert** on a notification route and confirm the send. The message uses the
+configured recipient and includes `[TEST]` in its DAG name. Test sends
+use a fresh context and appear in Airflow's audit log as
+`priority_test_alert`. Track or close test tickets in the receiving
+provider.
+
 ## How to send priority alerts by email
 
 Configure Airflow's email backend and SMTP credentials as for ordinary Airflow
