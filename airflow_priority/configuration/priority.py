@@ -15,6 +15,7 @@ __all__ = ("PriorityConfiguration",)
 
 
 class PriorityConfiguration(BaseModel):
+    success_run_types: list[str] | None = None
     aws: AwsConfiguration | None = None
     datadog: DataDogConfiguration | None = None
     discord: DiscordConfiguration | None = None

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
+import pytest
 from datadog_api_client.v2.model.metric_intake_type import MetricIntakeType
 from datadog_api_client.v2.model.metric_payload import MetricPayload
 from datadog_api_client.v2.model.metric_point import MetricPoint
@@ -89,8 +90,21 @@ def test_datadog_alt(airflow_config_alt, dag_run_p3):
         assert mock_metrics_api.return_value.submit_metrics.call_count == 0
 
 
-def test_datadog_uses_success_priority_and_adjusts_failure_metric(airflow_config, dag_run):
-    dag_run.dag.tags = ["P1F", "P4S"]
+@pytest.mark.parametrize(
+    ("tags", "run_type", "success_metrics"),
+    [
+        (["P1F", "P4S"], "scheduled", [("custom.metric.p4.success", 1)]),
+        (["P1F", "P4S"], "manual", []),
+        (["P1"], "manual", []),
+    ],
+)
+def test_datadog_filters_success_metrics_and_adjusts_failure_metric(airflow_config, dag_run, tags, run_type, success_metrics):
+    from airflow.configuration import conf
+
+    conf.add_section("priority")
+    conf.set("priority", "success_run_types", "scheduled")
+    dag_run.run_type = run_type
+    dag_run.dag.tags = tags
     with patch("airflow_priority.plugins.datadog.ApiClient"), patch("airflow_priority.plugins.datadog.MetricsApi") as metrics_api:
         submit = metrics_api.return_value.submit_metrics
         submit.return_value = {"errors": []}
@@ -103,5 +117,5 @@ def test_datadog_uses_success_priority_and_adjusts_failure_metric(airflow_config
     assert [(sample.metric, sample.points[0].value) for delivery in submit.call_args_list for sample in delivery.kwargs["body"].series] == [
         ("custom.metric.p1.failed", 1),
         ("custom.metric.p1.failed", -1),
-        ("custom.metric.p4.success", 1),
+        *success_metrics,
     ]

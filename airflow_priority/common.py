@@ -8,6 +8,8 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import quote
 
+from pydantic import BaseModel
+
 if TYPE_CHECKING:
     from airflow.models.dagrun import DagRun
 
@@ -90,7 +92,12 @@ def get_config_option(section, key="", required=True, default=None):
         try:
             # TODO rework
             config = Configuration.load("config", "config", basepath=str(Path(os.environ.get("AIRFLOW_HOME", "")) / "dags"), _offset=4)
-            ret = getattr(getattr((config.extensions or {}).get("priority", None), section, None), key, None)
+            priority = (config.extensions or {}).get("priority")
+            section_value = getattr(priority, section, None)
+            if key:
+                ret = getattr(section_value, key, None)
+            else:
+                ret = None if isinstance(section_value, BaseModel) else section_value
             if ret is not None:
                 return str(ret).lower() if isinstance(ret, bool) else ret
         except ConfigNotFoundError:

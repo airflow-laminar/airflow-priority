@@ -16,6 +16,7 @@ _target_: airflow_config.Configuration
 extensions:
   priority:
     _target_: airflow_priority.PriorityConfiguration
+    success_run_types: [scheduled, manual]
     slack:
       token: test-token
       channel: alerts
@@ -34,6 +35,10 @@ extensions:
     get_config_option.cache_clear()
     yield
     get_config_option.cache_clear()
+
+
+def test_success_run_types_from_yaml(priority_yaml):
+    assert get_config_option("success_run_types", required=False) == ["scheduled", "manual"]
 
 
 def test_yaml_boolean_flags_match_ini_values(priority_yaml):
