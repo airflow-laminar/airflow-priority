@@ -29,6 +29,7 @@ def viewer():
         stack.enter_context(patch.object(ui, "priority_dag_ids", return_value=["private-reports", "reports"]))
         stack.enter_context(patch.object(preview_module, "tracker_inst", tracker))
         stack.enter_context(patch.object(preview_module, "get_config_option", side_effect=option))
+        stack.enter_context(patch("airflow_priority.tracker.get_config_option", return_value="scheduled"))
         stack.enter_context(patch.object(preview_module, "create_session", return_value=nullcontext(session)))
         stack.enter_context(patch.object(preview_module.SerializedDagModel, "get_dag", return_value=SimpleNamespace(tags=["P1F", "P2F", "P4S"])))
         if int(version("apache-airflow").split(".", 1)[0]) >= 3:
@@ -81,6 +82,13 @@ def test_preview_displays_outcome_thresholds_and_conflicts_without_sending(viewe
     assert "Update a prior failure if available" in html
     assert "Publish metric" in html
     assert "Send test alert" not in html
+
+    response = client.get(f"{path}?dag_id=reports&outcome=success&run_type=manual")
+    assert response.status_code == 200
+    html = _html(response)
+    assert 'title="Run type"' in html
+    assert "Filtered by success run type" in html
+    assert "Update a prior failure if available" in html
     assert all(not sender.called for sender in tracker.backends.values())
 
     manager.is_authorized_dag.side_effect = None
@@ -108,6 +116,7 @@ def test_test_alert_requires_permission_origin_and_eligible_route(viewer):
     assert client.post(path, data=form, headers=headers).status_code == 403
     manager.is_authorized_dag.side_effect = None
     assert client.post(path, data={**form, "backend": "pagerduty"}, headers=headers).status_code == 409
+    assert client.post(path, data={**form, "run_type": "manual"}, headers=headers).status_code == 409
     assert all(not sender.called for sender in tracker.backends.values())
 
     result = client.post(path, data=form, headers=headers)
@@ -118,7 +127,7 @@ def test_test_alert_requires_permission_origin_and_eligible_route(viewer):
     event = session.add.call_args.args[0]
     assert event.event == "priority_test_alert"
     assert event.owner == "17"
-    assert json.loads(event.extra) == {"backend": "email", "priority": 4, "outcome": "success", "accepted": True}
+    assert json.loads(event.extra) == {"backend": "email", "priority": 4, "outcome": "success", "run_type": "scheduled", "accepted": True}
 
     tracker.backends["email"].side_effect = RuntimeError("private provider error")
     result = client.post(path, data=form, headers=headers)

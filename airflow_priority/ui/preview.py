@@ -8,12 +8,15 @@ from airflow.models.dag import DagModel, DagTag
 from airflow.models.log import Log
 from airflow.models.serialized_dag import SerializedDagModel
 from airflow.utils.session import create_session
+from airflow.utils.types import DagRunType
 from sqlalchemy import func, select
 
 from ..common import BackendContext, PriorityTags, get_config_option, priorities_for_tags, priority_tags
 from ..tracker import PriorityRoute, tracker_inst
 
 Outcome = Literal["failed", "success"]
+RUN_TYPES = tuple(item.value for item in DagRunType)
+DEFAULT_RUN_TYPE = DagRunType.SCHEDULED.value
 _log = getLogger(__name__)
 _metric_backends = {"aws", "datadog", "logfire", "newrelic"}
 _incident_backends = {"opsgenie", "pagerduty"}
@@ -62,7 +65,7 @@ def _destination(backend: str, priority: int, outcome: Outcome) -> str:
     }.get(backend, backend)
 
 
-def preview(dag_id: str, outcome: Outcome) -> tuple[list[PreviewRow], list[str]] | None:
+def preview(dag_id: str, outcome: Outcome, run_type: str = DEFAULT_RUN_TYPE) -> tuple[list[PreviewRow], list[str]] | None:
     dag = SerializedDagModel.get_dag(dag_id)
     if dag is None:
         return None
@@ -79,7 +82,7 @@ def preview(dag_id: str, outcome: Outcome) -> tuple[list[PreviewRow], list[str]]
     configured = get_config_option("test_alert_backends", required=False, default="")
     allowed = {name.strip() for name in configured.split(",")}
     rows = []
-    for route in tracker_inst.routes(priorities_for_tags(tags), outcome):
+    for route in tracker_inst.routes(priorities_for_tags(tags), outcome, run_type):
         backend = route.backend
         send = backend not in _metric_backends and (
             outcome == "failed"
@@ -90,8 +93,10 @@ def preview(dag_id: str, outcome: Outcome) -> tuple[list[PreviewRow], list[str]]
                 and get_config_option(backend, "send_success", default="false").lower() == "true"
             )
         )
-        if not route.eligible:
+        if route.priority > route.threshold:
             decision = f"Filtered by P{route.threshold} threshold"
+        elif not route.eligible:
+            decision = "Filtered by success run type"
         elif backend in _metric_backends:
             decision = "Adjust prior gauges" if route.emit_success is False else "Publish metric"
         elif send:
@@ -101,6 +106,8 @@ def preview(dag_id: str, outcome: Outcome) -> tuple[list[PreviewRow], list[str]]
             update_default = "true" if backend in _incident_backends else "false"
             updates = get_config_option(backend, update_key, default=update_default).lower() == "true"
             decision = "Update a prior failure if available" if updates else "Standalone success disabled"
+        if route.eligible and route.success_filtered:
+            decision = f"{decision} · Success filtered by run type"
         rows.append(
             PreviewRow(
                 route=route,
@@ -112,7 +119,7 @@ def preview(dag_id: str, outcome: Outcome) -> tuple[list[PreviewRow], list[str]]
     return rows, conflicts
 
 
-def test_delivery(dag_id: str, outcome: Outcome, row: PreviewRow, owner: str, display_name: str) -> bool:
+def test_delivery(dag_id: str, outcome: Outcome, row: PreviewRow, owner: str, display_name: str, *, run_type: str = DEFAULT_RUN_TYPE) -> bool:
     route = row.route
     context: BackendContext = {"run": {"dag_id": dag_id}}
     if route.emit_success is not None:
@@ -133,7 +140,7 @@ def test_delivery(dag_id: str, outcome: Outcome, row: PreviewRow, owner: str, di
                 dag_id=dag_id,
                 owner=owner,
                 owner_display_name=display_name,
-                extra=json.dumps({"backend": route.backend, "priority": route.priority, "outcome": outcome, "accepted": sent}),
+                extra=json.dumps({"backend": route.backend, "priority": route.priority, "outcome": outcome, "run_type": run_type, "accepted": sent}),
             )
         )
     return sent

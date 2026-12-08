@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from airflow_priority.tracker import Tracker
 
 
@@ -58,9 +60,16 @@ def test_pagerduty_client_uses_routing_key():
         get_client.cache_clear()
 
 
-def test_pagerduty_creates_separate_success_incident_and_resolves_failure(airflow_config, dag_run):
+@pytest.mark.parametrize(("run_type", "creates_success"), [("scheduled", True), ("manual", False), ("backfill", False)])
+def test_pagerduty_filters_success_incidents_by_run_type(airflow_config, dag_run, run_type, creates_success):
     from unittest.mock import call
 
+    from airflow.configuration import conf
+    from airflow.utils.types import DagRunType
+
+    conf.add_section("priority")
+    conf.set("priority", "success_run_types", "scheduled, operator_triggered")
+    dag_run.run_type = DagRunType(run_type)
     dag_run.dag.tags = ["P1F", "P4S"]
     with patch("airflow_priority.plugins.pagerduty.get_client") as get_client:
         client = get_client.return_value
@@ -72,11 +81,16 @@ def test_pagerduty_creates_separate_success_incident_and_resolves_failure(airflo
         tracker.running(dag_run)
         tracker.success(dag_run)
 
-        assert [entry[0] for entry in client.method_calls] == ["trigger", "acknowledge", "resolve", "trigger"]
-        failure, success = client.trigger.call_args_list
+        actions = ["trigger", "acknowledge", "resolve"]
+        if creates_success:
+            actions.append("trigger")
+        assert [entry[0] for entry in client.method_calls] == actions
+        failure = client.trigger.call_args_list[0]
         assert failure.kwargs["severity"] == "critical"
         assert 'A P1 DAG "UNIT TEST" has been marked "failed"' == failure.kwargs["summary"]
-        assert success.kwargs["severity"] == "info"
-        assert 'A P4 DAG "UNIT TEST" has been marked "success"' == success.kwargs["summary"]
+        if creates_success:
+            success = client.trigger.call_args_list[1]
+            assert success.kwargs["severity"] == "info"
+            assert 'A P4 DAG "UNIT TEST" has been marked "success"' == success.kwargs["summary"]
         assert call.acknowledge("failure-key") in client.method_calls
         assert call.resolve("failure-key") in client.method_calls

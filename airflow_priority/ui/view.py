@@ -4,7 +4,7 @@ from spaday import element
 from spaday.render import render_html
 from spaday.ui import TextInput
 
-from .preview import Outcome, PreviewRow
+from .preview import DEFAULT_RUN_TYPE, RUN_TYPES, Outcome, PreviewRow
 
 _STYLES = """
   :root {
@@ -195,6 +195,7 @@ def render_page(
     conflicts: list[str] | None = None,
     *,
     dag_ids: Sequence[str] = (),
+    run_type: str = DEFAULT_RUN_TYPE,
     can_send: bool = False,
     csrf_token: str = "",
     message: str = "",
@@ -235,6 +236,13 @@ def render_page(
                 title="Outcome",
                 **{"aria-label": "Outcome"},
             ),
+            element(
+                "select",
+                *(element("option", value=value, selected=run_type == value).text(value.replace("_", " ").capitalize()) for value in RUN_TYPES),
+                name="run_type",
+                title="Run type",
+                **{"aria-label": "Run type"},
+            ),
             element("button", type="submit", **{"class": "primary"}).text("Preview routes"),
             method="get",
             action=".",
@@ -247,7 +255,7 @@ def render_page(
         body.child(element("p", role="status", **{"class": "message warning"}).text(conflict))
     if rows is not None:
         if rows:
-            table, dialogs = _route_table(dag_id, outcome, rows, can_send, csrf_token)
+            table, dialogs = _route_table(dag_id, outcome, run_type, rows, can_send, csrf_token)
             body.child(element("div", table, role="region", tabindex="0", **{"class": "results", "aria-label": "Priority routes"}))
             body.child(*dialogs)
         else:
@@ -259,7 +267,7 @@ def render_page(
     )
 
 
-def _route_table(dag_id: str, outcome: Outcome, rows: list[PreviewRow], can_send: bool, csrf_token: str):
+def _route_table(dag_id: str, outcome: Outcome, run_type: str, rows: list[PreviewRow], can_send: bool, csrf_token: str):
     headings = ["Backend", "Priority", "Destination", "Decision", "Test alert"]
     content = element("tbody")
     dialogs = []
@@ -281,7 +289,7 @@ def _route_table(dag_id: str, outcome: Outcome, rows: list[PreviewRow], can_send
                     },
                 ).text("Test alert")
             )
-            dialogs.append(_test_dialog(dialog_id, dag_id, outcome, row, csrf_token))
+            dialogs.append(_test_dialog(dialog_id, dag_id, outcome, run_type, row, csrf_token))
         content.child(
             element(
                 "tr",
@@ -296,7 +304,7 @@ def _route_table(dag_id: str, outcome: Outcome, rows: list[PreviewRow], can_send
     return table, dialogs
 
 
-def _test_dialog(dialog_id: str, dag_id: str, outcome: Outcome, row: PreviewRow, csrf_token: str):
+def _test_dialog(dialog_id: str, dag_id: str, outcome: Outcome, run_type: str, row: PreviewRow, csrf_token: str):
     route = row.route
     return element(
         "dialog",
@@ -309,6 +317,7 @@ def _test_dialog(dialog_id: str, dag_id: str, outcome: Outcome, row: PreviewRow,
                 "form",
                 element("input", type="hidden", name="dag_id", value=dag_id),
                 element("input", type="hidden", name="outcome", value=outcome),
+                element("input", type="hidden", name="run_type", value=run_type),
                 element("input", type="hidden", name="backend", value=route.backend),
                 element("input", type="hidden", name="priority", value=str(route.priority)),
                 element("input", type="hidden", name="csrf_token", value=csrf_token),

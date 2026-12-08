@@ -24,10 +24,11 @@ class PriorityRoute(NamedTuple):
     priority: int
     threshold: int
     emit_success: bool | None
+    success_filtered: bool = False
 
     @property
     def eligible(self) -> bool:
-        return self.priority <= self.threshold
+        return self.priority <= self.threshold and not (self.emit_success is True and self.success_filtered)
 
 
 class Tracker:
@@ -70,19 +71,24 @@ class Tracker:
         # set threshold if available
         self.thresholds[backend] = int(get_config_option(backend, "threshold", default=get_config_option("threshold", default=5)))
 
-    def routes(self, priorities: dict[Literal["failed", "success"], int], tag: DagStatus):
+    def routes(self, priorities: dict[Literal["failed", "success"], int], tag: DagStatus, run_type: str | None = None):
         failure = priorities.get("failed")
         success = priorities.get("success")
+        configured = get_config_option("success_run_types", required=False) if tag == "success" else None
+        values = configured.split(",") if isinstance(configured, str) else configured or ()
+        allowed = {value.strip().lower() for value in values if value.strip()}
+        success_filtered = bool(allowed) and getattr(run_type, "value", run_type) not in allowed
         for backend in self.backends:
             threshold = self.thresholds.get(backend, 5)
             if failure is not None:
-                emit_success = False if success is not None and tag == "success" else None
-                yield PriorityRoute(backend, failure, threshold, emit_success)
+                emit_success = False if tag == "success" and (success is not None or success_filtered) else None
+                yield PriorityRoute(backend, failure, threshold, emit_success, success_filtered)
             if success is not None and tag == "success":
-                yield PriorityRoute(backend, success, threshold, True)
+                yield PriorityRoute(backend, success, threshold, True, success_filtered)
 
     def _dispatch(self, dag_run: "DagRun", tag: DagStatus):
-        routes = [route for route in self.routes(get_priorities(dag_run), tag) if route.eligible]
+        run_type = getattr(dag_run, "run_type", None)
+        routes = [route for route in self.routes(get_priorities(dag_run), tag, run_type) if route.eligible]
         if not routes:
             return
 

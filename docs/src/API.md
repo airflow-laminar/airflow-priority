@@ -47,7 +47,8 @@ Backend options use this precedence:
 1. `[priority]` with option `<section>_<key>`.
 1. The supplied default.
 
-With an empty key, the INI lookup uses `[priority]` and option `<section>`.
+With an empty key, the lookup starts with a scalar or collection field on
+`extensions.priority`, then checks `[priority]` for option `<section>`.
 Missing required values raise `AirflowPriorityConfigurationOptionNotFound`.
 Configuration-loading errors other than a missing configuration folder can
 propagate during plugin initialization.
@@ -62,6 +63,19 @@ overrides it. `BaseConfiguration.threshold`, inherited by all typed backend
 models, defaults to `6`; that model default also takes precedence over the
 global INI threshold. Priorities numerically greater than a backend's threshold
 are skipped for that backend only.
+
+## Success run types
+
+`success_run_types` accepts a comma-separated list in `[priority]` or a list
+of strings in `extensions.priority`. Omit it or leave it empty to allow all
+run types. Use the run-type values from the deployed Airflow version, such
+as `scheduled`, `manual`, and `backfill`.
+
+A nonempty list restricts standalone success notifications and positive
+success metrics across all backends. A run must have a matching type to
+produce these alerts or samples. Failure and running events, recovery
+updates, and prior gauge adjustments still follow the failure priority.
+The viewer uses its selected run type for preview and test delivery.
 
 ## Backends
 
@@ -160,7 +174,7 @@ limits, and `dagruns` maps `(backend, DagRun.id)` to backend context dictionarie
 The dictionaries are process-local. Standalone success events get a fresh
 context. At success, `context["emit_success"]` is `True` for a success-tag
 delivery and `False` for the failure-priority recovery delivery when both tags
-are present. Without that key, senders use their legacy behavior. Most senders clear the
+are present or the run type excludes a standalone success. Without that key, senders use their legacy behavior. Most senders clear the
 context dictionary after success; tracker entries themselves remain in memory.
 
 Before each delivery, `context["run"]` contains a fresh mapping with `dag_id` and,
