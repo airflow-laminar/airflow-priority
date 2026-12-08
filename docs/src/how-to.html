@@ -245,6 +245,9 @@
     <a href="#how-to-select-a-priority-and-threshold">How to select a priority and threshold</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-send-success-alerts-for-scheduled-runs">How to send success alerts for scheduled runs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#how-to-preview-routes-and-send-a-test-alert">How to preview routes and send a test alert</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -316,14 +319,33 @@ sample. If Slack is updating the P1 failure message, that message can still
 reflect recovery. To receive the separate P4 success notification in Slack,
 raise its threshold to at least 4. See the <a class="reference internal" href="API.html#backends"><span class="std std-ref">backend reference</span></a>.</p>
 </section>
+<section id="how-to-send-success-alerts-for-scheduled-runs">
+<h2>How to send success alerts for scheduled runs<a class="headerlink" href="#how-to-send-success-alerts-for-scheduled-runs" title="Link to this heading">¶</a></h2>
+<p>Set <code class="docutils literal notranslate"><span class="pre">success_run_types</span></code> in <code class="docutils literal notranslate"><span class="pre">airflow.cfg</span></code> to restrict success alerts and
+positive success metrics to scheduled runs.</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="k">[priority]</span>
+<span class="na">success_run_types</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">scheduled</span>
+</pre></div>
+</div>
+<p>Or set the list in your airflow-config YAML.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">extensions</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">priority</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">airflow_priority.PriorityConfiguration</span>
+<span class="w">    </span><span class="nt">success_run_types</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">scheduled</span><span class="p p-Indicator">]</span>
+</pre></div>
+</div>
+<p>Failure notifications and recovery updates still apply to manual runs and
+backfills. Choose <strong>Success</strong> and a run type in <strong>Browse → Priority Alerts</strong>
+to check which routes can send.</p>
+</section>
 <section id="how-to-preview-routes-and-send-a-test-alert">
 <h2>How to preview routes and send a test alert<a class="headerlink" href="#how-to-preview-routes-and-send-a-test-alert" title="Link to this heading">¶</a></h2>
 <p>Install <code class="docutils literal notranslate"><span class="pre">airflow-priority[viewer]</span></code> and the backend extras in the Airflow 2
 webserver or Airflow 3 API server. Give that server the same priority
 configuration as the components that handle DAG-run events.</p>
 <p>Open <strong>Browse → Priority Alerts</strong>, choose a tagged DAG from the suggestions,
-and select <strong>Failure</strong> or <strong>Success</strong>. The table shows the priorities, destinations, and thresholds
-from the server’s configuration. It flags conflicting tags and indicates when
+and select an outcome and run type. The table shows which priorities and
+destinations match the server’s thresholds and run-type filter. It flags conflicting tags and indicates when
 recovery requires an earlier failure in the listener’s context.</p>
 <p>To enable test sends for selected destinations, add the backend names to
 <code class="docutils literal notranslate"><span class="pre">airflow.cfg</span></code> and restart the server:</p>
@@ -523,6 +545,9 @@ Use a test DAG and destination when manually changing state. See the
     </svg><ul class="fd-toc-list">
   <li class="fd-toc-item" data-depth="1">
     <a href="#how-to-select-a-priority-and-threshold">How to select a priority and threshold</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-send-success-alerts-for-scheduled-runs">How to send success alerts for scheduled runs</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#how-to-preview-routes-and-send-a-test-alert">How to preview routes and send a test alert</a>

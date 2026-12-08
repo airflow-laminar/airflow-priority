@@ -248,6 +248,9 @@
     <a href="#configuration-lookup">Configuration lookup</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#success-run-types">Success run types</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#backends">Backends</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -335,7 +338,8 @@ Backend options use this precedence:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">[priority]</span></code> with option <code class="docutils literal notranslate"><span class="pre">&lt;section&gt;_&lt;key&gt;</span></code>.</p></li>
 <li><p>The supplied default.</p></li>
 </ol>
-<p>With an empty key, the INI lookup uses <code class="docutils literal notranslate"><span class="pre">[priority]</span></code> and option <code class="docutils literal notranslate"><span class="pre">&lt;section&gt;</span></code>.
+<p>With an empty key, the lookup starts with a scalar or collection field on
+<code class="docutils literal notranslate"><span class="pre">extensions.priority</span></code>, then checks <code class="docutils literal notranslate"><span class="pre">[priority]</span></code> for option <code class="docutils literal notranslate"><span class="pre">&lt;section&gt;</span></code>.
 Missing required values raise <code class="docutils literal notranslate"><span class="pre">AirflowPriorityConfigurationOptionNotFound</span></code>.
 Configuration-loading errors other than a missing configuration folder can
 propagate during plugin initialization.</p>
@@ -348,6 +352,18 @@ overrides it. <code class="docutils literal notranslate"><span class="pre">BaseC
 models, defaults to <code class="docutils literal notranslate"><span class="pre">6</span></code>; that model default also takes precedence over the
 global INI threshold. Priorities numerically greater than a backend’s threshold
 are skipped for that backend only.</p>
+</section>
+<section id="success-run-types">
+<h2>Success run types<a class="headerlink" href="#success-run-types" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">success_run_types</span></code> accepts a comma-separated list in <code class="docutils literal notranslate"><span class="pre">[priority]</span></code> or a list
+of strings in <code class="docutils literal notranslate"><span class="pre">extensions.priority</span></code>. Omit it or leave it empty to allow all
+run types. Use the run-type values from the deployed Airflow version, such
+as <code class="docutils literal notranslate"><span class="pre">scheduled</span></code>, <code class="docutils literal notranslate"><span class="pre">manual</span></code>, and <code class="docutils literal notranslate"><span class="pre">backfill</span></code>.</p>
+<p>A nonempty list restricts standalone success notifications and positive
+success metrics across all backends. A run must have a matching type to
+produce these alerts or samples. Failure and running events, recovery
+updates, and prior gauge adjustments still follow the failure priority.
+The viewer uses its selected run type for preview and test delivery.</p>
 </section>
 <section id="backends">
 <h2>Backends<a class="headerlink" href="#backends" title="Link to this heading">¶</a></h2>
@@ -505,7 +521,7 @@ limits, and <code class="docutils literal notranslate"><span class="pre">dagruns
 The dictionaries are process-local. Standalone success events get a fresh
 context. At success, <code class="docutils literal notranslate"><span class="pre">context[&quot;emit_success&quot;]</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code> for a success-tag
 delivery and <code class="docutils literal notranslate"><span class="pre">False</span></code> for the failure-priority recovery delivery when both tags
-are present. Without that key, senders use their legacy behavior. Most senders clear the
+are present or the run type excludes a standalone success. Without that key, senders use their legacy behavior. Most senders clear the
 context dictionary after success; tracker entries themselves remain in memory.</p>
 <p>Before each delivery, <code class="docutils literal notranslate"><span class="pre">context[&quot;run&quot;]</span></code> contains a fresh mapping with <code class="docutils literal notranslate"><span class="pre">dag_id</span></code> and,
 when available, <code class="docutils literal notranslate"><span class="pre">run_id</span></code>, ISO-formatted <code class="docutils literal notranslate"><span class="pre">logical_date</span></code>, and <code class="docutils literal notranslate"><span class="pre">url</span></code>. Notification
@@ -610,6 +626,9 @@ restart to pick up deployment changes.</p>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#configuration-lookup">Configuration lookup</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#success-run-types">Success run types</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#backends">Backends</a>

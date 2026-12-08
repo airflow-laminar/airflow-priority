@@ -53,6 +53,29 @@ sample. If Slack is updating the P1 failure message, that message can still
 reflect recovery. To receive the separate P4 success notification in Slack,
 raise its threshold to at least 4. See the [backend reference](API.md#backends).
 
+## How to send success alerts for scheduled runs
+
+Set `success_run_types` in `airflow.cfg` to restrict success alerts and
+positive success metrics to scheduled runs.
+
+```ini
+[priority]
+success_run_types = scheduled
+```
+
+Or set the list in your airflow-config YAML.
+
+```yaml
+extensions:
+  priority:
+    _target_: airflow_priority.PriorityConfiguration
+    success_run_types: [scheduled]
+```
+
+Failure notifications and recovery updates still apply to manual runs and
+backfills. Choose **Success** and a run type in **Browse → Priority Alerts**
+to check which routes can send.
+
 ## How to preview routes and send a test alert
 
 Install `airflow-priority[viewer]` and the backend extras in the Airflow 2
@@ -60,8 +83,8 @@ webserver or Airflow 3 API server. Give that server the same priority
 configuration as the components that handle DAG-run events.
 
 Open **Browse → Priority Alerts**, choose a tagged DAG from the suggestions,
-and select **Failure** or **Success**. The table shows the priorities, destinations, and thresholds
-from the server's configuration. It flags conflicting tags and indicates when
+and select an outcome and run type. The table shows which priorities and
+destinations match the server's thresholds and run-type filter. It flags conflicting tags and indicates when
 recovery requires an earlier failure in the listener's context.
 
 To enable test sends for selected destinations, add the backend names to
