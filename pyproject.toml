@@ -12,7 +12,7 @@ authors = [
 description = "Priority Tags for Airflow Dags"
 readme = "README.md"
 license = { text = "Apache-2.0" }
-version = "1.6.5"
+version = "1.7.0"
 requires-python = ">=3.11"
 keywords = []
 
@@ -113,7 +113,7 @@ Repository = "https://github.com/airflow-laminar/airflow-priority"
 Homepage = "https://github.com/airflow-laminar/airflow-priority"
 
 [tool.bumpversion]
-current_version = "1.6.5"
+current_version = "1.7.0"
 commit = true
 tag = true
 commit_args = "-s"
