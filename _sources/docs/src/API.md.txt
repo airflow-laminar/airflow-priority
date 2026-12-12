@@ -158,6 +158,23 @@ the same DagRun and process context. Independent DAG runs do not share incident
 IDs or deduplication keys. A success incident is independent of failure
 recovery. Handle its closure in PagerDuty or Opsgenie.
 
+Opsgenie `alias` and PagerDuty `dedup_key` are optional templates formatted with
+`{dag_id}` and `{priority}`. When set, failure alerts use the formatted key, and
+the sender records keys it opened in a process-local set. A later running or
+success event for any run of that DAG acknowledges or closes the alert by key.
+Test alerts format the key from their `[TEST]` DAG ID, so they stay separate.
+After a process restart the set is empty: the provider still groups new
+failures, but the open alert must be closed in Opsgenie or PagerDuty.
+
+### Suppressing failure alerts
+
+A task can push an XCom with the key `airflow_priority_suppress`
+(`airflow_priority.SUPPRESS_XCOM_KEY`) to mark its run's failure as expected,
+for example during planned host downtime. When that run fails, the tracker skips
+the notifying backends (Discord, email, Opsgenie, PagerDuty, Slack, and
+Symphony). Metric backends still record the failure. The XCom value is not
+read. If the lookup fails, the error is logged and alerts are sent.
+
 ## Tracker
 
 `Tracker.register(backend, necessary_configs)` validates required configuration,

@@ -22,5 +22,20 @@ priorities must meet this backend's threshold.
 With `update=true`, later running/success events can acknowledge/resolve the
 stored failure incident for the same DagRun in the same process. To test that path,
 change the state of that existing run; a new run has a separate context.
+
+To group a DAG's failures into one incident, set a `dedup_key` template. It
+accepts `{dag_id}` and `{priority}`:
+
+```ini
+[priority.pagerduty]
+dedup_key = {dag_id}.p{priority}
+```
+
+On MWAA, set the flat option `priority.pagerduty_dedup_key`. PagerDuty adds
+repeated failures to the open alert with the same key. With `update=true`, the
+next run of that DAG to start running acknowledges it and the next successful
+run resolves it, even when those are different runs. Success-tag incidents do
+not use the key.
+
 See the [incident reference](API.md#incident-backends) for severity and source
 formatting, and the [explanation](explanation.md) for context lifetime.
