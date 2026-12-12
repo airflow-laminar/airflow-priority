@@ -105,3 +105,35 @@ def test_cloudwatch_uses_outcome_priority_without_duplicate_success(airflow_conf
         for sample in delivery.kwargs["MetricData"]
     ]
     assert samples == [("priority_failed", 1), ("priority_success.p1.failed", -1), ("priority_success", 4)]
+
+
+def test_suppressed_failure_skips_notifications_but_not_metrics(dag_run_p3):
+    from airflow_priority import tracker as tracker_module
+
+    tracker = Tracker()
+    metric, incident, chat = Mock(), Mock(), Mock()
+    tracker.backends = {"datadog": metric, "opsgenie": incident, "slack": chat}
+
+    with patch.object(tracker_module, "_failure_suppressed", return_value=True) as suppressed:
+        tracker.running(dag_run_p3)
+        suppressed.assert_not_called()
+        for sender in (metric, incident, chat):
+            sender.reset_mock()
+        tracker.failed(dag_run_p3)
+
+    suppressed.assert_called_once_with(dag_run_p3)
+    metric.assert_called_once()
+    incident.assert_not_called()
+    chat.assert_not_called()
+
+
+def test_suppression_lookup_error_still_notifies(dag_run_p3, caplog):
+    tracker = Tracker()
+    incident = Mock()
+    tracker.backends = {"opsgenie": incident}
+
+    with patch("sqlalchemy.orm.object_session", side_effect=RuntimeError("database unavailable")):
+        tracker.failed(dag_run_p3)
+
+    incident.assert_called_once()
+    assert "Failed to check airflow_priority_suppress" in caplog.text

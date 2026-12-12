@@ -15,8 +15,35 @@ from .common import (
     get_priorities,
     get_run_details,
 )
+from .constants import SUPPRESS_XCOM_KEY
 
 _log = getLogger(__name__)
+
+#: Backends that notify people. A run that pushed SUPPRESS_XCOM_KEY skips these on failure; metric backends still report.
+_NOTIFYING_BACKENDS = frozenset({"discord", "email", "opsgenie", "pagerduty", "slack", "symphony"})
+
+
+def _failure_suppressed(dag_run: "DagRun") -> bool:
+    """Whether any task in the run pushed an XCom with SUPPRESS_XCOM_KEY."""
+    try:
+        from airflow.models import xcom
+        from sqlalchemy import exists, select
+        from sqlalchemy.orm import object_session
+
+        # Airflow 3 names the ORM model XComModel; Airflow 2 calls it XCom.
+        XCom = getattr(xcom, "XComModel", None) or xcom.XCom
+        query = select(exists().where(XCom.dag_id == dag_run.dag_id, XCom.run_id == dag_run.run_id, XCom.key == SUPPRESS_XCOM_KEY))
+        # The scheduler calls listeners inside its own session and forbids commits on it.
+        session = object_session(dag_run)
+        if session is not None:
+            return bool(session.scalar(query))
+        from airflow.utils.session import create_session
+
+        with create_session() as session:
+            return bool(session.scalar(query))
+    except Exception:  # noqa: BLE001
+        _log.exception(f"Failed to check {SUPPRESS_XCOM_KEY} for DAG run {getattr(dag_run, 'run_id', None)}; sending alerts")
+        return False
 
 
 class PriorityRoute(NamedTuple):
@@ -89,6 +116,9 @@ class Tracker:
     def _dispatch(self, dag_run: "DagRun", tag: DagStatus):
         run_type = getattr(dag_run, "run_type", None)
         routes = [route for route in self.routes(get_priorities(dag_run), tag, run_type) if route.eligible]
+        if tag == "failed" and any(route.backend in _NOTIFYING_BACKENDS for route in routes) and _failure_suppressed(dag_run):
+            _log.info(f"DAG run {dag_run.run_id} pushed {SUPPRESS_XCOM_KEY}; skipping notifications for its failure")
+            routes = [route for route in routes if route.backend not in _NOTIFYING_BACKENDS]
         if not routes:
             return
 

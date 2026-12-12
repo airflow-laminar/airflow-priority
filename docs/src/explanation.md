@@ -31,8 +31,10 @@ earlier failure when the same run changes state in the same process.
 
 The context is not shared between scheduler and API-server processes and is
 not persisted through process restarts. A new run, including an HA retrigger,
-has an independent context. Update flags do not provide correlation or
-automatic resolution across separate DAG runs.
+has an independent context. Without a grouping key, update flags do not
+correlate or resolve alerts across separate DAG runs. An Opsgenie `alias` or
+PagerDuty `dedup_key` lets the provider group a DAG's failures and lets a later
+run acknowledge or close them. The record of open keys is still process-local.
 
 ## Thresholds and delivery failures are independent
 
