@@ -169,6 +169,10 @@ testpaths = "airflow_priority/tests"
 [tool.ty.analysis]
 allowed-unresolved-imports = ["airflow.api_fastapi.**", "airflow.auth.managers.**", "airflow.www.**", "fastapi.**", "flask.**", "flask_wtf.csrf"]
 
+[tool.ty.rules]
+# Casts keep DagRun column types stable across Airflow 2 and 3; they are redundant only with SQLAlchemy 2.
+redundant-cast = "ignore"
+
 [tool.ruff]
 line-length = 150
 

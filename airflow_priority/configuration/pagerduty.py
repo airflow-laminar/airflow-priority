@@ -8,3 +8,4 @@ class PagerDutyConfiguration(BaseConfiguration):
     routing_key: str
     source: str = PagerDutyDefaultSource
     update: bool | None = True
+    dedup_key: str | None = None

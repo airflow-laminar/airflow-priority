@@ -33,6 +33,7 @@ def viewer():
         stack.enter_context(patch.object(preview_module, "create_session", return_value=nullcontext(session)))
         stack.enter_context(patch.object(preview_module.SerializedDagModel, "get_dag", return_value=SimpleNamespace(tags=["P1F", "P2F", "P4S"])))
         if int(version("apache-airflow").split(".", 1)[0]) >= 3:
+            from fastapi.params import Depends
             from fastapi.testclient import TestClient
 
             user = Mock(get_id=lambda: "17", get_name=lambda: "Operator")
@@ -40,7 +41,9 @@ def viewer():
             stack.enter_context(patch.object(ui.DagModel, "get_team_name", return_value=None))
             stack.callback(ui.app.dependency_overrides.clear)
             ui.app.dependency_overrides[ui.get_user] = lambda: user
-            website = ui.app.router.dependencies[0].dependency
+            route_dependency = ui.app.router.dependencies[0]
+            assert isinstance(route_dependency, Depends)
+            website = route_dependency.dependency
             assert website is not None
             ui.app.dependency_overrides[website] = lambda: None
             client = TestClient(ui.app, base_url="http://localhost")

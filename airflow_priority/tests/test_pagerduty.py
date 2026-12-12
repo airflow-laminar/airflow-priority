@@ -94,3 +94,62 @@ def test_pagerduty_filters_success_incidents_by_run_type(airflow_config, dag_run
             assert 'A P4 DAG "UNIT TEST" has been marked "success"' == success.kwargs["summary"]
         assert call.acknowledge("failure-key") in client.method_calls
         assert call.resolve("failure-key") in client.method_calls
+
+
+@pytest.fixture
+def pagerduty_dedup_key(airflow_config):
+    from airflow.configuration import conf
+
+    from airflow_priority.plugins import pagerduty
+
+    conf.set("priority.pagerduty", "dedup_key", "{dag_id}.p{priority}")
+    pagerduty._open_keys.clear()
+    yield
+    pagerduty._open_keys.clear()
+
+
+def _run(run_id, dag_run_id):
+    from airflow.models.dagrun import DagRun
+
+    run = DagRun("UNIT TEST", run_id=run_id)
+    run.id = dag_run_id
+    run.dag = MagicMock(tags=["P1"])
+    return run
+
+
+def test_pagerduty_dedup_key_groups_failures_and_resolves_from_a_later_run(pagerduty_dedup_key):
+    from unittest.mock import call
+
+    with patch("airflow_priority.plugins.pagerduty.get_client") as get_client:
+        client = get_client.return_value
+        client.trigger.return_value = "UNIT TEST.p1"
+        tracker = Tracker()
+        tracker.register("pagerduty", [])
+
+        tracker.failed(_run("first", 1))
+        tracker.running(_run("second", 2))
+        tracker.failed(_run("second", 2))
+        tracker.success(_run("third", 3))
+        tracker.running(_run("fourth", 4))
+
+        assert [entry.kwargs["dedup_key"] for entry in client.trigger.call_args_list] == ["UNIT TEST.p1", "UNIT TEST.p1"]
+        assert [entry for entry in client.method_calls if entry[0] != "trigger"] == [call.acknowledge("UNIT TEST.p1"), call.resolve("UNIT TEST.p1")]
+
+
+def test_pagerduty_without_dedup_key_updates_only_its_own_run(airflow_config):
+    from airflow_priority.plugins import pagerduty
+
+    pagerduty._open_keys.clear()
+    with patch("airflow_priority.plugins.pagerduty.get_client") as get_client:
+        client = get_client.return_value
+        client.trigger.return_value = "generated"
+        tracker = Tracker()
+        tracker.register("pagerduty", [])
+
+        tracker.failed(_run("first", 1))
+        tracker.running(_run("second", 2))
+        tracker.success(_run("second", 2))
+
+        assert client.trigger.call_args.kwargs["dedup_key"] is None
+        client.acknowledge.assert_not_called()
+        client.resolve.assert_not_called()
